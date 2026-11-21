@@ -2,7 +2,9 @@ import { AnthropicProvider } from '@jarvis/llm';
 import { PermissionManager, ToolExecutor, ToolRegistry } from '@jarvis/core';
 import { ConfirmationService } from '@jarvis/connectors';
 
+import { registerInboxDraftRoutes } from './inbox/inbox-draft-routes.js';
 import { registerInboxRoutes } from './inbox/inbox-routes.js';
+import { makeFreeLlmAnalyzer, makeFreeLlmPlanner } from './inbox/free-llmapi-adapter.js';
 import { internalFakeExecuteTool } from './tools/internal-fake-tool.js';
 import { PendingConfirmations } from './pending-confirmations.js';
 import { buildServer } from './server.js';
@@ -33,6 +35,14 @@ const app = buildServer(llm, { toolExecutor, confirmationService, pendingConfirm
 // politique propres, sans LLM — volontairement séparé du chat ci-dessus,
 // dont l'exécuteur ne connaît que l'outil factice.
 registerInboxRoutes(app);
+
+// Parcours brouillon Inbox (boîte fictive) : activation explicite et limitée
+// à la boîte fictive. Le planificateur et l'analyseur utilisent FreeLLMAPI
+// (serveur local, port 3001). Aucun autre code Jarvis n'est concerné.
+registerInboxDraftRoutes(app, {
+  analyzer: makeFreeLlmAnalyzer(),
+  planner: makeFreeLlmPlanner(),
+});
 
 const port = Number.parseInt(process.env.PORT ?? '3000', 10);
 const host = process.env.HOST ?? '127.0.0.1';

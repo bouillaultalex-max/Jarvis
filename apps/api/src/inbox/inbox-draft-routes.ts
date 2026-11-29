@@ -35,11 +35,22 @@ import { fixtureMailbox } from './fixture-mailbox.js';
  * lecture par le workflow). Même discipline loopback-only et refus par défaut
  * que `inbox-routes.ts` — `requireLoopback` y est réutilisé tel quel.
  *
- * `analyzer` et `planner` sont **requis**, sans valeur par défaut : cette
- * tranche ne branche délibérément aucun modèle (ni Ollama, ni Anthropic) —
- * voir la note Obsidian « Inbox temps A - boîte fictive », décision n°4,
- * toujours ouverte. Seuls des doubles (tests, essai Chrome) les fournissent.
+ * `analyzer` et `planner` restent **requis** et injectés sans valeur par
+ * défaut dans ce module : au démarrage normal (`apps/api/src/main.ts`), le
+ * pilote FreeLLMAPI n'est raccordé que sous opt-in explicite
+ * (`JARVIS_INBOX_DRAFT_PILOT=1`, modèle qualifié `FREELLMAPI_MODEL` et clé
+ * dédiée `FREELLMAPI_API_KEY`) ; sinon {@link registerDisabledInboxDraftRoute}
+ * répond 503 sans construire de fournisseur ni résoudre de clé.
+ *
+ * Limite actuelle : lorsque `memory` est omis (cas du démarrage normal), le
+ * `InMemoryMemoryStore` par défaut est vide, ce qui empêche le gabarit
+ * `confirmation_rdv` de confirmer un rendez-vous. L'alimentation en faits
+ * fictifs reste confinée au montage d'essai (`test-draft-server.ts`) et aux
+ * tests.
  */
+
+export const INBOX_DRAFT_DISABLED_ERROR =
+  'Pilote brouillon Inbox désactivé : définissez JARVIS_INBOX_DRAFT_PILOT=1, FREELLMAPI_MODEL et FREELLMAPI_API_KEY pour l’activer.';
 
 const DRAFT_LOOKUP_MAX_RESULTS = 50;
 const DRAFT_INPUT_KEYS = ['mailboxId', 'messageId'];
@@ -185,6 +196,21 @@ export function registerInboxDraftRoutes(
           ...(result.draft.subject !== undefined ? { subject: result.draft.subject } : {}),
         },
       });
+    });
+  });
+}
+
+/**
+ * Enregistre `POST /inbox/draft` en mode désactivé (pilote opt-in inactif) :
+ * conserve le contrôle loopback, renvoie toujours un 503 contrôlé et ne
+ * construit aucun fournisseur LLM ni ne résout aucune clé.
+ */
+export function registerDisabledInboxDraftRoute(app: FastifyInstance): void {
+  void app.register(async (inbox) => {
+    inbox.addHook('onRequest', requireLoopback);
+
+    inbox.post('/inbox/draft', async (_request, reply) => {
+      return reply.code(503).send({ error: INBOX_DRAFT_DISABLED_ERROR });
     });
   });
 }

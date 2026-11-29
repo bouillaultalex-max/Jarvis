@@ -13,15 +13,17 @@ import type { EmailMessage } from '@jarvis/types';
 
 import type { InboxMailbox } from './inbox-routes.js';
 import {
+  INBOX_DRAFT_DISABLED_ERROR,
+  registerDisabledInboxDraftRoute,
   registerInboxDraftRoutes,
   type InboxDraftRoutesDependencies,
 } from './inbox-draft-routes.js';
 
 /**
  * Route `POST /inbox/draft` — brouillon de réponse sur la boîte fictive.
- * `analyzer`/`planner` sont toujours des doubles ici : aucun modèle réel
- * (Ollama ou Anthropic) n'est câblé dans cette tranche (voir la note
- * Obsidian « Inbox temps A - boîte fictive »).
+ * `analyzer`/`planner` sont toujours des doubles dans ce fichier de test
+ * (le raccordement FreeLLMAPI opt-in est couvert par
+ * `inbox-draft-route-free-llmapi.test.ts` et `main.test.ts`).
  */
 
 function buildApp(deps: InboxDraftRoutesDependencies): FastifyInstance {
@@ -318,5 +320,32 @@ describe('POST /inbox/draft — entrées et accès', () => {
       '203.0.113.9',
     );
     expect(res.statusCode).toBe(403);
+  });
+});
+
+describe('POST /inbox/draft — pilote désactivé (registerDisabledInboxDraftRoute)', () => {
+  it('renvoie un 503 contrôlé en loopback sans aucun fournisseur ni clé', async () => {
+    const app = Fastify({ logger: false });
+    registerDisabledInboxDraftRoute(app);
+
+    const res = await postDraft(app, { mailboxId: 'fixture', messageId: 'fictif-01' });
+
+    expect(res.statusCode).toBe(503);
+    expect(res.json()).toEqual({ error: INBOX_DRAFT_DISABLED_ERROR });
+    await app.close();
+  });
+
+  it('conserve le refus loopback (403) même lorsque le pilote est désactivé', async () => {
+    const app = Fastify({ logger: false });
+    registerDisabledInboxDraftRoute(app);
+
+    const res = await postDraft(
+      app,
+      { mailboxId: 'fixture', messageId: 'fictif-01' },
+      '203.0.113.9',
+    );
+
+    expect(res.statusCode).toBe(403);
+    await app.close();
   });
 });

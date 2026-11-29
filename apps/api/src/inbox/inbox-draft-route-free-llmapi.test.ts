@@ -147,8 +147,8 @@ async function buildAppAndPostDraft(
   const app: FastifyInstance = Fastify({ logger: false });
   registerInboxDraftRoutes(app, {
     mailboxes: [mailbox],
-    analyzer: makeFreeLlmAnalyzer({ baseUrl }),
-    planner: makeFreeLlmPlanner({ baseUrl }),
+    analyzer: makeFreeLlmAnalyzer({ baseUrl, model: 'ovh:Qwen3.5-9B' }),
+    planner: makeFreeLlmPlanner({ baseUrl, model: 'ovh:Qwen3.5-9B' }),
     memory: storeWith(...confirmedFacts),
   });
   const response = await app.inject({
@@ -164,11 +164,11 @@ describe('POST /inbox/draft — adaptateur FreeLLMAPI réel, faux serveur HTTP l
   let server: Server;
 
   beforeEach(() => {
-    process.env.ANTHROPIC_API_KEY = 'test-token-never-real';
+    process.env.FREELLMAPI_API_KEY = 'test-token-never-real';
   });
 
   afterEach(async () => {
-    delete process.env.ANTHROPIC_API_KEY;
+    delete process.env.FREELLMAPI_API_KEY;
     if (server) {
       await new Promise<void>((resolve) => server.close(() => resolve()));
     }
